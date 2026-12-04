@@ -155,18 +155,16 @@ The JIT Compiler's built-in optimizations effectively will make the code run the
 
 This mini optimization helps reduce the number of references we need to pass through in the critical section substantially, and could provide noticeable improvement on large arrays, especially if the `add` operation itself is used frequently. We aren't "re calculating" the memory reference over and over again.
 
-Of course, the best option would be to not use 2-d arrays at all, and instead represent a 2-d Array as a 1-d array.
+Of course, the best option would be to not use 2-d arrays at all, and instead represent a 2-d Array as a 1-d array. Then, you can implement add as:
 
 ```java
-    void addFlat(int[] target, int[] source) {
-        for (int row = 0; row < HEIGHT; row++) {
-            for (int column = 0; column < WIDTH; column++) {
-                int index = row * WIDTH + column;
-                target[index] += source[index];
-            }
-        }
+void addFlat(int[] target, int[] source) {
+    for (int i = 0; i < target.length; i++) {
+        target[i] += source[i];
     }
+}
 ```
+However, the gap between "row-first" and "flat" is quite small, order of magnitude smaller than the gap between "row-first" and "column-first"
 
 ## Lazy Evaluation
 
