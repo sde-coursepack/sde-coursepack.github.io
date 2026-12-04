@@ -104,8 +104,8 @@ public class Matrix {
     }
     
     public void add(Matrix other) {
-        for (int row = 0; row < height; row++) {
-            for (int column = 0; column < width; column++) {
+        for (int column = 0; column < width; column++) {
+            for (int row = 0; row < height; row++) {
                 this.matrix[row][column] += other[row][column];
             }
         }
@@ -115,7 +115,7 @@ public class Matrix {
 
 The above seems reasonable, but there is an inefficiency in the `add` method, and it has to do with how "2-d arrays" work (and why they aren't actually 2-d arrays).
 
-Understand that an int[][] is **not** a 2-dimensional array, because such things don't exist in Java. Instead, this is an **array of int[]**, or an array of integer arrays. And integer arrays are referenced objects.
+Understand that an int[][] is **not** a 2-dimensional array in memory, because such things don't exist in Java. Instead, this is an **array of int[]**, or an array of integer arrays. And integer arrays are referenced objects.
 
 This means that when you say `other[row][column]`, you are following 3 different references:
 
@@ -123,21 +123,50 @@ This means that when you say `other[row][column]`, you are following 3 different
 2) From the `other` location to it's `matrix` array of `int[]`
 3) From the `other.matrix[row]` reference to the underlying array
 
-Each of these memory references are passed through every single time you use `other[row][matrix]`. However, by using variables, we can limit our travel each time:
+However, because you are looping by **column** first, this will mean that you are jumping around the memory to every "inner" array every iteration of the inner-loop, which creates a high probability of cache misses
+
+Now, consider the following code
 
 ```java
     public void add(Matrix other) {
-        for (int row = 0; row < height; row++) {
-            thisRow = this.matrix[row];
-            otherRow = other.matrix[row];
-            for (int column = 0; column < width; column++) {
-                thisRow[column] += otherRow[column];
+    for (int row = 0; row < height; row++) {
+        for (int column = 0; column < height; column++) {
+            this.matrix[row][column] += other[row][column];
+        }
+    }
+}
+```
+
+The JIT Compiler's built-in optimizations effectively will make the code run the same as:
+
+```java
+    public void add(Matrix other) {
+    for (int row = 0; row < height; row++) {
+        int[] thisRow = this.matrix[row];
+        int[] otherRow = other.matrix[row];
+        for (int column = 0; column < height; column++) {
+            this.matrix[row][column] += other[row][column];
+        }
+    }
+}
+```
+
+...where we now only are dealing with two inner arrays at a time, and are never jumping to other arrays inside the inner loop.
+
+This mini optimization helps reduce the number of references we need to pass through in the critical section substantially, and could provide noticeable improvement on large arrays, especially if the `add` operation itself is used frequently. We aren't "re calculating" the memory reference over and over again.
+
+Of course, the best option would be to not use 2-d arrays at all, and instead represent a 2-d Array as a 1-d array.
+
+```java
+    void addFlat(int[] target, int[] source) {
+        for (int row = 0; row < HEIGHT; row++) {
+            for (int column = 0; column < WIDTH; column++) {
+                int index = row * WIDTH + column;
+                target[index] += source[index];
             }
         }
     }
 ```
-
-This mini optimization helps reduce the number of references we need to pass through in the critical section substantially, and could provide noticeable improvement on large arrays, especially if the `add` operation itself is used frequently. We aren't "re calculating" the memory reference over and over again.
 
 ## Lazy Evaluation
 
